@@ -114,9 +114,129 @@ function ItemRow({ item, onSetStatus }) {
 
 const areaOrder = ['Living Room', 'Dining', 'Primary Bedroom', 'Guest Bath', 'Entry']
 
-function UnitPage({ property, sequence, unit, itemList, onSetStatus, onBack }) {
-  const unitItems = itemList.filter((it) => it.unitId === unit.id)
+const itemTypes = ['Punch', 'Scope', 'Go-back']
+
+function AddItemPage({ unit, sequenceUnits, onSave, onCancel }) {
+  const [text, setText] = useState('')
+  const [type, setType] = useState('Punch')
+  const [area, setArea] = useState(areaOrder[0])
+  const [appliesTo, setAppliesTo] = useState('unit')
+  const [picked, setPicked] = useState([])
+
+  let targetUnits = [unit]
+  if (appliesTo === 'sequence') targetUnits = sequenceUnits
+  if (appliesTo === 'selected') targetUnits = sequenceUnits.filter((u) => picked.includes(u.id))
+
+  function togglePick(unitId) {
+    if (picked.includes(unitId)) setPicked(picked.filter((id) => id !== unitId))
+    else setPicked([...picked, unitId])
+  }
+
+  function save() {
+    const stamp = Date.now()
+    const newItems = targetUnits.map((u) => ({
+      id: 'new-' + stamp + '-' + u.id,
+      unitId: u.id,
+      area: area,
+      text: text.trim(),
+      meta: type + ' · added',
+      status: 'Open',
+    }))
+    onSave(newItems)
+  }
+
+  const canSave = text.trim() !== '' && targetUnits.length > 0
+
   return (
+    <div className="app">
+      <header className="header">
+        <button className="back-btn" onClick={onCancel} aria-label="Cancel">‹</button>
+        <div>
+          <div className="header-sub">Unit {unit.number}</div>
+          <div className="header-title">Add item</div>
+        </div>
+      </header>
+
+      <main className="screen">
+        <div className="field">
+          <label className="field-label" htmlFor="item-text">Item</label>
+          <input
+            id="item-text"
+            className="text-input"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="e.g. Adjust closet door, rubs frame"
+          />
+        </div>
+
+        <div className="field">
+          <div className="field-label">Type</div>
+          <div className="chips">
+            {itemTypes.map((t) => (
+              <button key={t} className={t === type ? 'chip chip-on' : 'chip'} onClick={() => setType(t)}>{t}</button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <div className="field-label">Room</div>
+          <div className="chips">
+            {areaOrder.map((a) => (
+              <button key={a} className={a === area ? 'chip chip-on' : 'chip'} onClick={() => setArea(a)}>{a}</button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <div className="field-label">Applies to</div>
+          <button className={appliesTo === 'unit' ? 'option option-on' : 'option'} onClick={() => setAppliesTo('unit')}>
+            <span>This unit only ({unit.number})</span><span>1</span>
+          </button>
+          <button className={appliesTo === 'selected' ? 'option option-on' : 'option'} onClick={() => setAppliesTo('selected')}>
+            <span>Selected units</span><span>{picked.length} picked</span>
+          </button>
+          <button className={appliesTo === 'sequence' ? 'option option-on' : 'option'} onClick={() => setAppliesTo('sequence')}>
+            <span>Whole sequence</span><span>{sequenceUnits.length} units</span>
+          </button>
+
+          {appliesTo === 'selected' && (
+            <div className="pick-grid">
+              {sequenceUnits.map((u) => (
+                <button key={u.id} className={picked.includes(u.id) ? 'chip chip-on' : 'chip'} onClick={() => togglePick(u.id)}>{u.number}</button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <button className="save-btn" onClick={save} disabled={!canSave}>
+          {targetUnits.length === 1 ? 'Add to 1 unit' : 'Add to ' + targetUnits.length + ' units'}
+        </button>
+      </main>
+    </div>
+  )
+}
+
+function UnitPage({ property, sequence, unit, itemList, onSetStatus, onAddItems, onBack }) {
+  const [showAdd, setShowAdd] = useState(false)
+  const unitItems = itemList.filter((it) => it.unitId === unit.id)
+  const sequenceUnits = units.filter((u) => u.sequenceId === sequence.id)
+
+  if (showAdd) {
+    return (
+      <AddItemPage
+        unit={unit}
+        sequenceUnits={sequenceUnits}
+        onSave={(newItems) => {
+          onAddItems(newItems)
+          setShowAdd(false)
+        }}
+        onCancel={() => setShowAdd(false)}
+      />
+    )
+  }
+
+  return (
+
     <div className="app">
       <header className="header">
         <button className="back-btn" onClick={onBack} aria-label="Back">‹</button>
@@ -127,6 +247,7 @@ function UnitPage({ property, sequence, unit, itemList, onSetStatus, onBack }) {
       </header>
 
       <main className="screen">
+        <button className="add-btn" onClick={() => setShowAdd(true)}>+ Add item</button>
         {areaOrder.map((area) => {
           const areaItems = unitItems.filter((it) => it.area === area)
           if (areaItems.length === 0) return null
@@ -144,12 +265,12 @@ function UnitPage({ property, sequence, unit, itemList, onSetStatus, onBack }) {
   )
 }
 
-function SequencePage({ property, sequence, itemList, onSetStatus, onBack }) {
+function SequencePage({ onAddItems, property, sequence, itemList, onSetStatus, onBack }) {
   const [selectedUnitId, setSelectedUnitId] = useState(null)
   const sequenceUnits = units.filter((u) => u.sequenceId === sequence.id)
   const selectedUnit = sequenceUnits.find((u) => u.id === selectedUnitId)
   if (selectedUnit) {
-    return <UnitPage property={property} sequence={sequence} unit={selectedUnit} itemList={itemList} onSetStatus={onSetStatus} onBack={() => setSelectedUnitId(null)} />
+    return <UnitPage property={property} sequence={sequence} unit={selectedUnit} itemList={itemList} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedUnitId(null)} />
   }
   return (
     <div className="app">
@@ -174,12 +295,12 @@ function SequencePage({ property, sequence, itemList, onSetStatus, onBack }) {
   )
 }
 
-function PropertyPage({ property, itemList, onSetStatus, onBack }) {
+function PropertyPage({ onAddItems, property, itemList, onSetStatus, onBack }) {
   const [selectedSeqId, setSelectedSeqId] = useState(null)
   const propertySequences = sequences.filter((s) => s.propertyId === property.id)
   const selectedSeq = propertySequences.find((s) => s.id === selectedSeqId)
   if (selectedSeq) {
-    return <SequencePage property={property} sequence={selectedSeq} itemList={itemList} onSetStatus={onSetStatus} onBack={() => setSelectedSeqId(null)} />
+    return <SequencePage property={property} sequence={selectedSeq} itemList={itemList} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedSeqId(null)} />
   }
   return (
     <div className="app">
@@ -208,16 +329,21 @@ export default function App() {
     return saved ? JSON.parse(saved) : items
   })
 
-    useEffect(() => {
+  useEffect(() => {
     localStorage.setItem('scopeout-items', JSON.stringify(itemList))
   }, [itemList])
 
   function setItemStatus(itemId, newStatus) {
     setItemList(itemList.map((it) => (it.id === itemId ? { ...it, status: newStatus } : it)))
   }
+
+  function addItems(newItems) {
+    setItemList([...itemList, ...newItems])
+  }
+
   const selected = properties.find((p) => p.id === selectedId)
   if (selected) {
-    return <PropertyPage property={selected} itemList={itemList} onSetStatus={setItemStatus} onBack={() => setSelectedId(null)} />
+    return <PropertyPage property={selected} itemList={itemList} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} />
   }
   return (
     <div className="app">

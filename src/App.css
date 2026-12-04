@@ -276,3 +276,101 @@ button.pill {
   min-height: 32px;
   white-space: nowrap;
 }
+
+.add-btn {
+  min-height: 46px;
+  border: 1.5px solid #1C2430;
+  border-radius: 10px;
+  background: #FFFFFF;
+  color: #1C2430;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.text-input {
+  height: 48px;
+  border: 1px solid #C4CAD3;
+  border-radius: 10px;
+  padding: 0 14px;
+  font-size: 15px;
+  font-family: inherit;
+  background: #FFFFFF;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  border: 1px solid #C4CAD3;
+  background: #FFFFFF;
+  color: #3E4753;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip-on {
+  background: #1C2430;
+  border-color: #1C2430;
+  color: #FFFFFF;
+}
+
+.option {
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #DCE0E6;
+  background: #FFFFFF;
+  text-align: left;
+  font-size: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+}
+
+.option-on {
+  border: 2px solid #1C2430;
+  font-weight: 600;
+}
+
+.pick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.save-btn {
+  min-height: 50px;
+  border: 0;
+  border-radius: 10px;
+  background: #1C2430;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.save-btn:disabled {
+  background: #E4E6EA;
+  color: #6B7480;
+  cursor: default;
+}
