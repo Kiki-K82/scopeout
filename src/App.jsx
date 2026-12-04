@@ -49,15 +49,23 @@ function SequenceCard({ sequence, onOpen }) {
   )
 }
 
-function UnitTile({ unit, onOpen }) {
+function unitStats(unitId, itemList) {
+  const counted = itemList.filter((it) => it.unitId === unitId && it.status !== 'Deferred')
+  const done = counted.filter((it) => it.status === 'Done').length
+  const open = counted.length - done
+  const pct = counted.length ? Math.round((done / counted.length) * 100) : 0
+  return { open, pct }
+}
+
+function UnitTile({ unit, stats, onOpen }) {
   let tileClass = 'tile'
-  if (unit.pct === 100) tileClass = 'tile tile-done'
-  else if (unit.pct > 0) tileClass = 'tile tile-progress'
+  if (stats.pct === 100) tileClass = 'tile tile-done'
+  else if (stats.pct > 0) tileClass = 'tile tile-progress'
 
   return (
     <button className={tileClass} onClick={onOpen}>
       <span className="tile-num">{unit.number}</span>
-      <span className="tile-label">{unit.openItems > 0 ? unit.openItems + ' open' : 'Done'}</span>
+      <span className="tile-label">{stats.open > 0 ? stats.open + ' open' : 'Done'}</span>
     </button>
   )
 }
@@ -70,24 +78,44 @@ const statusClasses = {
   'Done': 'pill-done',
 }
 
-function ItemRow({ item }) {
+const statusOrder = ['Open', 'In progress', 'Waiting', 'Deferred']
+
+function ItemRow({ item, onSetStatus }) {
   const done = item.status === 'Done'
+
+  function toggleDone() {
+    onSetStatus(item.id, done ? 'Open' : 'Done')
+  }
+
+  function nextStatus() {
+    if (done) {
+      onSetStatus(item.id, 'Open')
+      return
+    }
+    const i = statusOrder.indexOf(item.status)
+    onSetStatus(item.id, statusOrder[(i + 1) % statusOrder.length])
+  }
+
   return (
     <div className={done ? 'item-row row-done' : 'item-row'}>
-      <div className="check">{done ? '✓' : ''}</div>
+      <button className="check" onClick={toggleDone} aria-label={done ? 'Mark not done' : 'Mark done'}>
+        {done ? '✓' : ''}
+      </button>
       <div className="item-body">
         <span className="item-text">{item.text}</span>
         <span className="item-meta">{item.meta}</span>
       </div>
-      <span className={'pill ' + statusClasses[item.status]}>{item.status}</span>
+      <button className={'pill ' + statusClasses[item.status]} onClick={nextStatus}>
+        {item.status}
+      </button>
     </div>
   )
 }
 
 const areaOrder = ['Living Room', 'Dining', 'Primary Bedroom', 'Guest Bath', 'Entry']
 
-function UnitPage({ property, sequence, unit, onBack }) {
-  const unitItems = items.filter((it) => it.unitId === unit.id)
+function UnitPage({ property, sequence, unit, itemList, onSetStatus, onBack }) {
+  const unitItems = itemList.filter((it) => it.unitId === unit.id)
   return (
     <div className="app">
       <header className="header">
@@ -106,7 +134,7 @@ function UnitPage({ property, sequence, unit, onBack }) {
             <div key={area} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div className="area-label">{area}</div>
               {areaItems.map((item) => (
-                <ItemRow key={item.id} item={item} />
+                <ItemRow key={item.id} item={item} onSetStatus={onSetStatus} />
               ))}
             </div>
           )
@@ -116,12 +144,12 @@ function UnitPage({ property, sequence, unit, onBack }) {
   )
 }
 
-function SequencePage({ property, sequence, onBack}) {
+function SequencePage({ property, sequence, itemList, onSetStatus, onBack }) {
   const [selectedUnitId, setSelectedUnitId] = useState(null)
   const sequenceUnits = units.filter((u) => u.sequenceId === sequence.id)
   const selectedUnit = sequenceUnits.find((u) => u.id === selectedUnitId)
   if (selectedUnit) {
-    return <UnitPage property={property} sequence={sequence} unit={selectedUnit} onBack={() => setSelectedUnitId(null)} />
+    return <UnitPage property={property} sequence={sequence} unit={selectedUnit} itemList={itemList} onSetStatus={onSetStatus} onBack={() => setSelectedUnitId(null)} />
   }
   return (
     <div className="app">
@@ -138,7 +166,7 @@ function SequencePage({ property, sequence, onBack}) {
         {sequenceUnits.length === 0 && <p className="muted">No units added yet.</p>}
         <div className="tile-grid">
           {sequenceUnits.map((unit) => (
-            <UnitTile key={unit.id} unit={unit} onOpen={ () => setSelectedUnitId(unit.id) } />
+            <UnitTile key={unit.id} unit={unit} stats={unitStats(unit.id, itemList)} onOpen={() => setSelectedUnitId(unit.id)} />
           ))}
         </div>
       </main>
@@ -146,12 +174,12 @@ function SequencePage({ property, sequence, onBack}) {
   )
 }
 
-function PropertyPage({ property, onBack }) {
+function PropertyPage({ property, itemList, onSetStatus, onBack }) {
   const [selectedSeqId, setSelectedSeqId] = useState(null)
   const propertySequences = sequences.filter((s) => s.propertyId === property.id)
   const selectedSeq = propertySequences.find((s) => s.id === selectedSeqId)
   if (selectedSeq) {
-    return <SequencePage property={property} sequence={selectedSeq} onBack={() => setSelectedSeqId(null)} />
+    return <SequencePage property={property} sequence={selectedSeq} itemList={itemList} onSetStatus={onSetStatus} onBack={() => setSelectedSeqId(null)} />
   }
   return (
     <div className="app">
@@ -175,9 +203,13 @@ function PropertyPage({ property, onBack }) {
 
 export default function App() {
   const [selectedId, setSelectedId] = useState(null)
+  const [itemList, setItemList] = useState(items)
+  function setItemStatus(itemId, newStatus) {
+    setItemList(itemList.map((it) => (it.id === itemId ? { ...it, status: newStatus } : it)))
+  }
   const selected = properties.find((p) => p.id === selectedId)
   if (selected) {
-    return <PropertyPage property={selected} onBack={() => setSelectedId(null)} />
+    return <PropertyPage property={selected} itemList={itemList} onSetStatus={setItemStatus} onBack={() => setSelectedId(null)} />
   }
   return (
     <div className="app">

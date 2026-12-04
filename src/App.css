@@ -265,3 +265,14 @@
 .pill-waiting { background: #FDEBDD; color: #9A3412; }
 .pill-deferred { background: #E4E6EA; color: #4A5565; }
 .pill-done { background: #F4F5F7; color: #6B7480; }
+
+button.check {
+  cursor: pointer;
+}
+
+button.pill {
+  border: 0;
+  cursor: pointer;
+  min-height: 32px;
+  white-space: nowrap;
+}
