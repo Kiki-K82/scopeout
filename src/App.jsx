@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'          // React's tools
 import './App.css'
-import { properties, sequences, units, items } from './data/sampleData'
+import { properties, sequences, units, items } from './data/sampleData'   // your data
 
 function PropertyCard({ property, onOpen }) {
   return (
@@ -203,7 +203,15 @@ function PropertyPage({ property, itemList, onSetStatus, onBack }) {
 
 export default function App() {
   const [selectedId, setSelectedId] = useState(null)
-  const [itemList, setItemList] = useState(items)
+  const [itemList, setItemList] = useState(() => {
+    const saved = localStorage.getItem('scopeout-items')
+    return saved ? JSON.parse(saved) : items
+  })
+
+    useEffect(() => {
+    localStorage.setItem('scopeout-items', JSON.stringify(itemList))
+  }, [itemList])
+
   function setItemStatus(itemId, newStatus) {
     setItemList(itemList.map((it) => (it.id === itemId ? { ...it, status: newStatus } : it)))
   }
