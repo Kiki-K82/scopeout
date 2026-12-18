@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'          // React's tools
 import './App.css'
 import { properties, sequences, units, items } from './data/sampleData'   // your data
+import { supabase } from './supabaseClient'
 
 function PropertyCard({ property, onOpen }) {
   return (
@@ -322,7 +323,62 @@ function PropertyPage({ onAddItems, property, itemList, onSetStatus, onBack }) {
   )
 }
 
+function LoginPage() {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function signIn(e) {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) setError(error.message)
+    setBusy(false)
+  }
+
+  return (
+    <div className="app">
+      <header className="header">
+        <div className="header-title">ScopeOut</div>
+      </header>
+      <main className="screen">
+        <form className="login-form" onSubmit={signIn}>
+          <div className="field">
+            <label className="field-label" htmlFor="email">Email</label>
+            <input id="email" type="email" className="text-input" value={email}
+              onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="password">Password</label>
+            <input id="password" type="password" className="text-input" value={password}
+              onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+          </div>
+          {error && <p className="error">{error}</p>}
+          <button className="save-btn" type="submit" disabled={busy}>
+            {busy ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+      </main>
+    </div>
+  )
+}
+
 export default function App() {
+  const [session, setSession] = useState(null)
+  const [authReady, setAuthReady] = useState(false)
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session)
+      setAuthReady(true)
+    })
+    const { data } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession)
+    })
+    return () => data.subscription.unsubscribe()
+  }, [])
   const [selectedId, setSelectedId] = useState(null)
   const [itemList, setItemList] = useState(() => {
     const saved = localStorage.getItem('scopeout-items')
@@ -341,6 +397,9 @@ export default function App() {
     setItemList([...itemList, ...newItems])
   }
 
+  if (!authReady) return null
+  if (!session) return <LoginPage />
+
   const selected = properties.find((p) => p.id === selectedId)
   if (selected) {
     return <PropertyPage property={selected} itemList={itemList} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} />
@@ -348,7 +407,10 @@ export default function App() {
   return (
     <div className="app">
       <header className="header">
-        <div className="header-title">My properties</div>
+        <div className="header-row">
+          <div className="header-title">My properties</div>
+          <button className="signout-btn" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        </div>
       </header>
 
       <main className="screen">
