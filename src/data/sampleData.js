@@ -42,10 +42,10 @@ const itemTemplates = [
   { key: 'b', area: 'Living Room', text: 'Touch up paint behind sectional', meta: 'Punch' },
   { key: 'c', area: 'Dining', text: 'Install wall vinyl', meta: 'DIN-901 · short, reordered' },
   { key: 'd', area: 'Primary Bedroom', text: 'LED headboard panel + sconces', meta: 'MBD-301 / MBD-502 · Scope' },
-  { key: 'e', area: 'Primary Bedroom', text: 'Replace closet doors (2)', meta: 'Go-back · Doors' },
+  { key: 'e', area: 'Primary Bedroom', text: 'Replace closet doors (2)', meta: 'Punch · Doors' },
   { key: 'f', area: 'Guest Bath', text: 'Install LED vanity mirror', meta: 'GBA-601 · Scope' },
   { key: 'g', area: 'Guest Bath', text: 'Adjust shower door', meta: 'Punch' },
-  { key: 'h', area: 'Entry', text: 'Replace entry door + frame', meta: 'Go-back · Doors' },
+  { key: 'h', area: 'Entry', text: 'Replace entry door + frame', meta: 'Punch · Doors' },
 ]
 
 export const items = units.flatMap((unit) =>

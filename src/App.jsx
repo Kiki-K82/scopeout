@@ -112,9 +112,9 @@ function ItemRow({ item, onSetStatus }) {
   )
 }
 
-const areaOrder = ['Living Room', 'Dining', 'Primary Bedroom', 'Guest Bath', 'Entry']
+const areaOrder = ['Entry', 'Laundry', 'Kitchen', 'Dining', 'Living Room', 'Primary Bedroom', 'Primary Bath', 'Guest Bedroom', 'Guest Bath']
 
-const itemTypes = ['Punch', 'Scope', 'Go-back']
+const itemTypes = ['Punch', 'Scope']
 
 function AddItemPage({ unit, sequenceUnits, onSave, onCancel }) {
   const [text, setText] = useState('')
