@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'          // React's tools
+import { useState, useEffect, useRef } from 'react'          // React's tools
 import './App.css'
 import { sampleData } from './data/sampleData'   // your data
 import { supabase } from './supabaseClient'
@@ -381,44 +381,145 @@ export default function App() {
   }, [])
   const [selectedId, setSelectedId] = useState(null)
   const [data, setData] = useState(null)
-  // When someone logs in: load their saved data, or start with the sample package
+  const [syncStatus, setSyncStatus] = useState('synced')
+  const [dirty, setDirty] = useState(false)
+  const latestData = useRef(null)
+  // When someone logs in: show this device's copy right away, then check the cloud
   useEffect(() => {
     if (!session) {
       setData(null)
       return
     }
-    const saved = localStorage.getItem('scopeout-data-' + session.user.id)
-    setData(saved ? JSON.parse(saved) : sampleData)
+    const key = 'scopeout-data-' + session.user.id
+    const saved = localStorage.getItem(key)
+    const localDirty = localStorage.getItem(key + '-dirty') === 'true'
+    setData(saved ? JSON.parse(saved) : null)
+    setDirty(localDirty)
+    loadFromCloud(session.user.id, localDirty, !!saved)
   }, [session])
 
-  // Whenever the data changes: save it on this device, under this account
+  // Whenever the data changes: save it on this device, with its "not uploaded yet" flag
   useEffect(() => {
+    latestData.current = data
     if (session && data) {
-      localStorage.setItem('scopeout-data-' + session.user.id, JSON.stringify(data))
+      const key = 'scopeout-data-' + session.user.id
+      localStorage.setItem(key, JSON.stringify(data))
+      localStorage.setItem(key + '-dirty', String(dirty))
     }
-  }, [data, session])
+  }, [data, dirty, session])
+
+  // Upload 1.5 seconds after the last change
+  useEffect(() => {
+    if (!session || !data || !dirty) return
+    const timer = setTimeout(() => uploadData(data), 1500)
+    return () => clearTimeout(timer)
+  }, [data, dirty, session])
+
+  // When the phone gets signal back: upload anything that's waiting
+  useEffect(() => {
+    function goOnline() {
+      if (dirty && data) uploadData(data)
+    }
+    window.addEventListener('online', goOnline)
+    return () => window.removeEventListener('online', goOnline)
+  }, [dirty, data])
+
+  async function uploadData(dataToSave) {
+    if (!navigator.onLine) {
+      setSyncStatus('offline')
+      return
+    }
+    setSyncStatus('syncing')
+    const { error } = await supabase.from('user_data').upsert({
+      user_id: session.user.id,
+      data: dataToSave,
+      updated_at: new Date().toISOString(),
+    })
+    if (error) {
+      setSyncStatus('error')
+      return
+    }
+    // Only mark as synced if nothing changed while uploading
+    if (latestData.current === dataToSave) setDirty(false)
+    setSyncStatus('synced')
+  }
+
+  async function loadFromCloud(userId, localDirty, hasLocal) {
+    if (!navigator.onLine) {
+      setSyncStatus('offline')
+      if (!hasLocal) setData(sampleData)
+      return
+    }
+    setSyncStatus('syncing')
+    const { data: row, error } = await supabase
+      .from('user_data')
+      .select('data')
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (error) {
+      setSyncStatus('error')
+      if (!hasLocal) setData(sampleData)
+      return
+    }
+    if (row && !localDirty) {
+      setData(row.data)
+      setDirty(false)
+      setSyncStatus('synced')
+      return
+    }
+    if (!row && !hasLocal) setData(sampleData)
+    setDirty(true)
+  }
 
   function setItemStatus(itemId, newStatus) {
     setData({ ...data, items: data.items.map((it) => (it.id === itemId ? { ...it, status: newStatus } : it)) })
+    setDirty(true)
   }
 
   function addItems(newItems) {
     setData({ ...data, items: [...data.items, ...newItems] })
+    setDirty(true)
+  }
+
+  function syncNow() {
+    if (dirty) uploadData(data)
+    else loadFromCloud(session.user.id, false, true)
+  }
+
+  const syncLabels = {
+    synced: 'Synced',
+    syncing: 'Syncing…',
+    offline: 'Offline – saved',
+    error: 'Sync error – retry',
   }
 
   if (!authReady) return null
   if (!session) return <LoginPage />
-  if (!data) return null
+  if (!data) {
+    return (
+      <div className="app">
+        <main className="screen">
+          <p className="muted">Loading…</p>
+        </main>
+      </div>
+    )
+  }
 
   const selected = data.properties.find((p) => p.id === selectedId)
   if (selected) {
-    return <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} />
+    return (
+      <>
+        <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} />
+        <button className={'sync-btn sync-float sync-' + syncStatus} onClick={syncNow}>{syncLabels[syncStatus]}</button>
+      </>
+    )
   }
   return (
     <div className="app">
       <header className="header">
         <div className="header-row">
           <div className="header-title">My properties</div>
+          <button className={'sync-btn sync-' + syncStatus} onClick={syncNow}>{syncLabels[syncStatus]}</button>
           <button className="signout-btn" onClick={() => supabase.auth.signOut()}>Sign out</button>
         </div>
       </header>
