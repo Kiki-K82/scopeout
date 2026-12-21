@@ -55,3 +55,5 @@ export const items = units.flatMap((unit) =>
     return { id: unit.id + '-' + t.key, unitId: unit.id, area: t.area, text: t.text, meta: t.meta, status: status }
   })
 )
+
+export const sampleData = { properties, sequences, units, items }

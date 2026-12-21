@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'          // React's tools
 import './App.css'
-import { properties, sequences, units, items } from './data/sampleData'   // your data
+import { sampleData } from './data/sampleData'   // your data
 import { supabase } from './supabaseClient'
 
 function PropertyCard({ property, onOpen }) {
@@ -217,10 +217,10 @@ function AddItemPage({ unit, sequenceUnits, onSave, onCancel }) {
   )
 }
 
-function UnitPage({ property, sequence, unit, itemList, onSetStatus, onAddItems, onBack }) {
+function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onBack }) {
   const [showAdd, setShowAdd] = useState(false)
-  const unitItems = itemList.filter((it) => it.unitId === unit.id)
-  const sequenceUnits = units.filter((u) => u.sequenceId === sequence.id)
+  const unitItems = data.items.filter((it) => it.unitId === unit.id)
+  const sequenceUnits = data.units.filter((u) => u.sequenceId === sequence.id)
 
   if (showAdd) {
     return (
@@ -266,12 +266,12 @@ function UnitPage({ property, sequence, unit, itemList, onSetStatus, onAddItems,
   )
 }
 
-function SequencePage({ onAddItems, property, sequence, itemList, onSetStatus, onBack }) {
+function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBack }) {
   const [selectedUnitId, setSelectedUnitId] = useState(null)
-  const sequenceUnits = units.filter((u) => u.sequenceId === sequence.id)
+  const sequenceUnits = data.units.filter((u) => u.sequenceId === sequence.id)
   const selectedUnit = sequenceUnits.find((u) => u.id === selectedUnitId)
   if (selectedUnit) {
-    return <UnitPage property={property} sequence={sequence} unit={selectedUnit} itemList={itemList} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedUnitId(null)} />
+    return <UnitPage property={property} sequence={sequence} unit={selectedUnit} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedUnitId(null)} />
   }
   return (
     <div className="app">
@@ -288,7 +288,7 @@ function SequencePage({ onAddItems, property, sequence, itemList, onSetStatus, o
         {sequenceUnits.length === 0 && <p className="muted">No units added yet.</p>}
         <div className="tile-grid">
           {sequenceUnits.map((unit) => (
-            <UnitTile key={unit.id} unit={unit} stats={unitStats(unit.id, itemList)} onOpen={() => setSelectedUnitId(unit.id)} />
+            <UnitTile key={unit.id} unit={unit} stats={unitStats(unit.id, data.items)} onOpen={() => setSelectedUnitId(unit.id)} />
           ))}
         </div>
       </main>
@@ -296,12 +296,12 @@ function SequencePage({ onAddItems, property, sequence, itemList, onSetStatus, o
   )
 }
 
-function PropertyPage({ onAddItems, property, itemList, onSetStatus, onBack }) {
+function PropertyPage({ onAddItems, property, data, onSetStatus, onBack }) {
   const [selectedSeqId, setSelectedSeqId] = useState(null)
-  const propertySequences = sequences.filter((s) => s.propertyId === property.id)
+  const propertySequences = data.sequences.filter((s) => s.propertyId === property.id)
   const selectedSeq = propertySequences.find((s) => s.id === selectedSeqId)
   if (selectedSeq) {
-    return <SequencePage property={property} sequence={selectedSeq} itemList={itemList} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedSeqId(null)} />
+    return <SequencePage property={property} sequence={selectedSeq} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedSeqId(null)} />
   }
   return (
     <div className="app">
@@ -380,29 +380,39 @@ export default function App() {
     return () => data.subscription.unsubscribe()
   }, [])
   const [selectedId, setSelectedId] = useState(null)
-  const [itemList, setItemList] = useState(() => {
-    const saved = localStorage.getItem('scopeout-items')
-    return saved ? JSON.parse(saved) : items
-  })
-
+  const [data, setData] = useState(null)
+  // When someone logs in: load their saved data, or start with the sample package
   useEffect(() => {
-    localStorage.setItem('scopeout-items', JSON.stringify(itemList))
-  }, [itemList])
+    if (!session) {
+      setData(null)
+      return
+    }
+    const saved = localStorage.getItem('scopeout-data-' + session.user.id)
+    setData(saved ? JSON.parse(saved) : sampleData)
+  }, [session])
+
+  // Whenever the data changes: save it on this device, under this account
+  useEffect(() => {
+    if (session && data) {
+      localStorage.setItem('scopeout-data-' + session.user.id, JSON.stringify(data))
+    }
+  }, [data, session])
 
   function setItemStatus(itemId, newStatus) {
-    setItemList(itemList.map((it) => (it.id === itemId ? { ...it, status: newStatus } : it)))
+    setData({ ...data, items: data.items.map((it) => (it.id === itemId ? { ...it, status: newStatus } : it)) })
   }
 
   function addItems(newItems) {
-    setItemList([...itemList, ...newItems])
+    setData({ ...data, items: [...data.items, ...newItems] })
   }
 
   if (!authReady) return null
   if (!session) return <LoginPage />
+  if (!data) return null
 
-  const selected = properties.find((p) => p.id === selectedId)
+  const selected = data.properties.find((p) => p.id === selectedId)
   if (selected) {
-    return <PropertyPage property={selected} itemList={itemList} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} />
+    return <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} />
   }
   return (
     <div className="app">
@@ -414,8 +424,8 @@ export default function App() {
       </header>
 
       <main className="screen">
-        <p className="muted">{properties.length} properties · same GC</p>
-        {properties.map((property) => (
+        <p className="muted">{data.properties.length} properties · same GC</p>
+        {data.properties.map((property) => (
           <PropertyCard key={property.id} property={property} onOpen={() => setSelectedId(property.id)} />
         ))}
       </main>
