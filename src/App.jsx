@@ -3,7 +3,16 @@ import './App.css'
 import { sampleData } from './data/sampleData'   // your data
 import { supabase } from './supabaseClient'
 
-function PropertyCard({ property, onOpen }) {
+function propertyStats(propertyId, data) {
+  const seqIds = data.sequences.filter((s) => s.propertyId === propertyId).map((s) => s.id)
+  const unitIds = data.units.filter((u) => seqIds.includes(u.sequenceId)).map((u) => u.id)
+  const open = data.items.filter(
+    (it) => unitIds.includes(it.unitId) && it.status !== 'Done' && it.status !== 'Deferred'
+  ).length
+  return { sequences: seqIds.length, units: unitIds.length, open: open }
+}
+
+function PropertyCard({ property, stats, onOpen }) {
   return (
     <button className="card" onClick={onOpen}>
       <div className="card-top">
@@ -12,56 +21,83 @@ function PropertyCard({ property, onOpen }) {
       </div>
       <div className="stats">
         <div>
-          <div className="stat-num">{property.units}</div>
+          <div className="stat-num">{stats.units}</div>
           <div className="stat-label">units</div>
         </div>
         <div>
-          <div className="stat-num">{property.openItems}</div>
+          <div className="stat-num">{stats.open}</div>
           <div className="stat-label">open items</div>
         </div>
         <div>
-          <div className="stat-num warn">{property.piecesOwed}</div>
-          <div className="stat-label">pieces owed</div>
+          <div className="stat-num">{stats.sequences}</div>
+          <div className="stat-label">sequences</div>
         </div>
       </div>
     </button>
   )
 }
 
-const statusLabels = { complete: 'Complete', active: 'In progress', upcoming: 'Upcoming' }
+const statusLabels = { complete: 'Complete', active: 'In progress', upcoming: 'Upcoming', unscheduled: 'Coordinate' }
 
-function SequenceCard({ sequence, onOpen }) {
+function formatDate(iso) {
+  if (!iso) return ''
+  return new Date(iso + 'T00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
+function sequenceStats(sequence, data) {
+  const seqUnits = data.units.filter((u) => u.sequenceId === sequence.id)
+  let open = 0
+  let done = 0
+  seqUnits.forEach((u) => {
+    const s = unitStats(u.id, data.items)
+    open += s.open
+    done += s.done
+  })
+  const pct = open + done ? Math.round((done / (open + done)) * 100) : 100
+
+  let status = 'upcoming'
+  if (pct === 100) status = 'complete'
+  else if (!sequence.start) status = 'unscheduled'
+  else if (new Date() >= new Date(sequence.start + 'T00:00')) status = 'active'
+
+  const dates = sequence.start
+    ? formatDate(sequence.start) + ' – ' + formatDate(sequence.end)
+    : sequence.note
+  return { units: seqUnits.length, open, pct, status, dates }
+}
+
+function SequenceCard({ sequence, stats, onOpen }) {
   return (
-    <button className={'card seq-' + sequence.status} onClick={onOpen}>
+    <button className={'card seq-' + stats.status} onClick={onOpen}>
       <div className="card-top">
-        <span className="card-name">{sequence.name} · {sequence.units} units</span>
-        <span className={'pill pill-' + sequence.status}>{statusLabels[sequence.status]}</span>
+        <span className="card-name">{sequence.name} · {stats.units} units</span>
+        <span className={'pill pill-' + stats.status}>{statusLabels[stats.status]}</span>
       </div>
-      <div className="seq-sub">Units {sequence.range} · delivery {sequence.delivery}</div>
+      <div className="seq-sub">{stats.dates}</div>
       <div className="bar">
-        <div className="bar-fill" style={{ width: sequence.pct + '%' }}></div>
+        <div className="bar-fill" style={{ width: stats.pct + '%' }}></div>
       </div>
       <div className="seq-stats">
-        <span><strong>{sequence.openItems}</strong> open items</span>
-        <span><strong>{sequence.received}/{sequence.expected}</strong> received</span>
-        <span className="owed"><strong>{sequence.owed}</strong> owed</span>
+        <span><strong>{stats.open}</strong> open items</span>
+        <span><strong>{stats.pct}%</strong> done</span>
       </div>
     </button>
   )
 }
 
-function unitStats(unitId, itemList) {
-  const counted = itemList.filter((it) => it.unitId === unitId && it.status !== 'Deferred')
+function unitStats(unitId, items) {
+  const counted = items.filter((it) => it.unitId === unitId && it.status !== 'Deferred')
   const done = counted.filter((it) => it.status === 'Done').length
   const open = counted.length - done
-  const pct = counted.length ? Math.round((done / counted.length) * 100) : 0
-  return { open, pct }
+  const pct = counted.length ? Math.round((done / counted.length) * 100) : 100
+  return { open, done, pct }
 }
 
 function UnitTile({ unit, stats, onOpen }) {
   let tileClass = 'tile'
   if (stats.pct === 100) tileClass = 'tile tile-done'
   else if (stats.pct > 0) tileClass = 'tile tile-progress'
+  if (unit.note) tileClass += ' tile-flag'
 
   return (
     <button className={tileClass} onClick={onOpen}>
@@ -220,6 +256,8 @@ function AddItemPage({ unit, sequenceUnits, onSave, onCancel }) {
 function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onBack }) {
   const [showAdd, setShowAdd] = useState(false)
   const unitItems = data.items.filter((it) => it.unitId === unit.id)
+  const extraAreas = [...new Set(unitItems.map((it) => it.area))].filter((a) => !areaOrder.includes(a))
+  const areas = [...areaOrder, ...extraAreas]
   const sequenceUnits = data.units.filter((u) => u.sequenceId === sequence.id)
 
   if (showAdd) {
@@ -248,8 +286,9 @@ function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onB
       </header>
 
       <main className="screen">
+        {unit.note && <p className="unit-note">{unit.note}</p>}
         <button className="add-btn" onClick={() => setShowAdd(true)}>+ Add item</button>
-        {areaOrder.map((area) => {
+        {areas.map((area) => {
           const areaItems = unitItems.filter((it) => it.area === area)
           if (areaItems.length === 0) return null
           return (
@@ -284,7 +323,7 @@ function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBac
       </header>
 
       <main className="screen">
-        <p className="muted">{sequence.units} units · delivery {sequence.delivery}</p>
+        <p className="muted">{sequenceStats(sequence, data).dates}</p>
         {sequenceUnits.length === 0 && <p className="muted">No units added yet.</p>}
         <div className="tile-grid">
           {sequenceUnits.map((unit) => (
@@ -314,14 +353,16 @@ function PropertyPage({ onAddItems, property, data, onSetStatus, onBack }) {
       </header>
 
       <main className="screen">
-        <p className="muted">{property.units} units · {propertySequences.length} sequences</p>
+        <p className="muted">{propertySequences.length} sequences</p>
         {propertySequences.map((sequence) => (
-          <SequenceCard key={sequence.id} sequence={sequence} onOpen={() => setSelectedSeqId(sequence.id)} />
+          <SequenceCard key={sequence.id} stats={sequenceStats(sequence, data)} sequence={sequence} onOpen={() => setSelectedSeqId(sequence.id)} />
         ))}
       </main>
     </div>
   )
 }
+
+
 
 function LoginPage() {
   const [email, setEmail] = useState('')
@@ -481,6 +522,26 @@ export default function App() {
     setDirty(true)
   }
 
+  function importFile(e) {
+    const file = e.target.files[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      try {
+        const imported = JSON.parse(reader.result)
+        if (!imported.properties || !imported.items) throw new Error('This is not a ScopeOut data file.')
+        if (!window.confirm('Replace ALL data in this account with "' + file.name + '"?')) return
+        setData(imported)
+        setDirty(true)
+        setSelectedId(null)
+      } catch (err) {
+        alert('Could not import: ' + err.message)
+      }
+    }
+    reader.readAsText(file)
+    e.target.value = ''
+  }
+
   function syncNow() {
     if (dirty) uploadData(data)
     else loadFromCloud(session.user.id, false, true)
@@ -527,9 +588,13 @@ export default function App() {
       <main className="screen">
         <p className="muted">{data.properties.length} properties · same GC</p>
         {data.properties.map((property) => (
-          <PropertyCard key={property.id} property={property} onOpen={() => setSelectedId(property.id)} />
+          <PropertyCard key={property.id} property={property} stats={propertyStats(property.id, data)} onOpen={() => setSelectedId(property.id)} />
         ))}
+        <label className="import-btn">
+          Import data file
+          <input type="file" accept=".json,application/json" onChange={importFile} hidden />
+        </label>
       </main>
-    </div>
+    </div >
   )
 }
