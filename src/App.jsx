@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'          // React's tools
 import './App.css'
 import { sampleData } from './data/sampleData'   // your data
 import { supabase } from './supabaseClient'
+import DocViewer from './DocViewer'
 
 function propertyStats(propertyId, data) {
   const seqIds = data.sequences.filter((s) => s.propertyId === propertyId).map((s) => s.id)
@@ -337,7 +338,7 @@ function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBac
 
 const docGroups = ['Drawings', 'Specs', 'Scope', 'Install guides', 'Other']
 
-function DocsPage({ property, documents, onUpload, onBack }) {
+function DocsPage({ property, documents, onUpload, onBack, onOpenDoc }) {
   const [group, setGroup] = useState('Drawings')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -394,13 +395,13 @@ function DocsPage({ property, documents, onUpload, onBack }) {
             <div key={g} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div className="area-label">{g}</div>
               {groupDocs.map((d) => (
-                <div key={d.id} className="doc-row">
+                <button key={d.id} className="doc-row" onClick={() => onOpenDoc(d, 1)}>
                   <span className="doc-icon">PDF</span>
                   <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2px' }}>
                     <span className="doc-name">{d.name}</span>
                     <span className="doc-meta">{(d.size / 1024 / 1024).toFixed(1)} MB</span>
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           )
@@ -497,6 +498,7 @@ export default function App() {
   }, [])
   const [selectedId, setSelectedId] = useState(null)
   const [tab, setTab] = useState('units')
+  const [viewer, setViewer] = useState(null)
   const [data, setData] = useState(null)
   const [syncStatus, setSyncStatus] = useState('synced')
   const [dirty, setDirty] = useState(false)
@@ -666,7 +668,7 @@ export default function App() {
         </div>
 
         {tab === 'docs' && (
-          <DocsPage property={selected} documents={data.documents || []} onUpload={uploadDocument} onBack={() => setTab('units')} />
+          <DocsPage property={selected} documents={data.documents || []} onUpload={uploadDocument} onBack={() => setTab('units')} onOpenDoc={(doc, page) => setViewer({ doc, page })} />
         )}
 
         <button className={'sync-btn sync-float sync-' + syncStatus} onClick={syncNow}>{syncLabels[syncStatus]}</button>
@@ -676,6 +678,14 @@ export default function App() {
           <button className={tab === 'units' ? 'tab-btn tab-on' : 'tab-btn'} onClick={() => setTab('units')}>Units</button>
           <button className={tab === 'docs' ? 'tab-btn tab-on' : 'tab-btn'} onClick={() => setTab('docs')}>Docs</button>
         </nav>
+        {viewer && (
+          <DocViewer
+            key={viewer.doc.id + '-' + viewer.page}
+            doc={viewer.doc}
+            startPage={viewer.page}
+            onClose={() => setViewer(null)}
+          />
+        )}
       </div>
     )
   }
