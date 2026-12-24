@@ -118,7 +118,7 @@ const statusClasses = {
 
 const statusOrder = ['Open', 'In progress', 'Waiting', 'Deferred']
 
-function ItemRow({ item, onSetStatus }) {
+function ItemRow({ item, onSetStatus, onOpenLink }) {
   const done = item.status === 'Done'
 
   function toggleDone() {
@@ -142,6 +142,14 @@ function ItemRow({ item, onSetStatus }) {
       <div className="item-body">
         <span className="item-text">{item.text}</span>
         <span className="item-meta">{item.meta}</span>
+        {item.note && <div className="item-note">{item.note}</div>}
+        {item.links && (
+          <div className={'item-links' + (item.status === 'Done' ? ' links-done' : '')}>
+            {item.links.map((link, i) => (
+              <button key={i} className="item-link" onClick={() => onOpenLink(link)}>{link.label}</button>
+            ))}
+          </div>
+        )}
       </div>
       <button className={'pill ' + statusClasses[item.status]} onClick={nextStatus}>
         {item.status}
@@ -254,7 +262,7 @@ function AddItemPage({ unit, sequenceUnits, onSave, onCancel }) {
   )
 }
 
-function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onBack }) {
+function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onBack, onOpenLink }) {
   const [showAdd, setShowAdd] = useState(false)
   const unitItems = data.items.filter((it) => it.unitId === unit.id)
   const extraAreas = [...new Set(unitItems.map((it) => it.area))].filter((a) => !areaOrder.includes(a))
@@ -296,7 +304,7 @@ function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onB
             <div key={area} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div className="area-label">{area}</div>
               {areaItems.map((item) => (
-                <ItemRow key={item.id} item={item} onSetStatus={onSetStatus} />
+                <ItemRow key={item.id} item={item} onSetStatus={onSetStatus} onOpenLink={onOpenLink} />
               ))}
             </div>
           )
@@ -306,12 +314,12 @@ function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onB
   )
 }
 
-function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBack }) {
+function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBack, onOpenLink }) {
   const [selectedUnitId, setSelectedUnitId] = useState(null)
   const sequenceUnits = data.units.filter((u) => u.sequenceId === sequence.id)
   const selectedUnit = sequenceUnits.find((u) => u.id === selectedUnitId)
   if (selectedUnit) {
-    return <UnitPage property={property} sequence={sequence} unit={selectedUnit} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedUnitId(null)} />
+    return <UnitPage property={property} sequence={sequence} unit={selectedUnit} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedUnitId(null)} onOpenLink={onOpenLink} />
   }
   return (
     <div className="app">
@@ -411,12 +419,12 @@ function DocsPage({ property, documents, onUpload, onBack, onOpenDoc }) {
   )
 }
 
-function PropertyPage({ onAddItems, property, data, onSetStatus, onBack }) {
+function PropertyPage({ onAddItems, property, data, onSetStatus, onBack, onOpenLink }) {
   const [selectedSeqId, setSelectedSeqId] = useState(null)
   const propertySequences = data.sequences.filter((s) => s.propertyId === property.id)
   const selectedSeq = propertySequences.find((s) => s.id === selectedSeqId)
   if (selectedSeq) {
-    return <SequencePage property={property} sequence={selectedSeq} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedSeqId(null)} />
+    return <SequencePage property={property} sequence={selectedSeq} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedSeqId(null)} onOpenLink={onOpenLink} />
   }
   return (
     <div className="app">
@@ -607,6 +615,19 @@ export default function App() {
     reader.onload = () => {
       try {
         const imported = JSON.parse(reader.result)
+        if (imported.type === 'scopeout-links') {
+          setData((prev) => ({
+            ...prev,
+            items: prev.items.map((it) => ({
+              ...it,
+              links: imported.links[it.id] || it.links,
+              note: imported.notes[it.id] || it.note,
+            })),
+          }))
+          setDirty(true)
+          alert('Links added to ' + Object.keys(imported.links).length + ' items.')
+          return
+        }
         if (!imported.properties || !imported.items) throw new Error('This is not a ScopeOut data file.')
         if (!window.confirm('Replace ALL data in this account with "' + file.name + '"?')) return
         setData(imported)
@@ -633,6 +654,16 @@ export default function App() {
     setData((prev) => ({ ...prev, documents: [...(prev.documents || []), doc] }))
     setDirty(true)
     return null
+  }
+
+  function openLink(link) {
+    const clean = (s) => s.toLowerCase().replace(/[\s_-]+/g, '')
+    const doc = (data.documents || []).find((d) => clean(d.name) === clean(link.file))
+    if (!doc) {
+      alert('Upload ' + link.file + ' in the Docs tab first.')
+      return
+    }
+    setViewer({ doc, page: link.page })
   }
 
   function syncNow() {
@@ -664,7 +695,7 @@ export default function App() {
     return (
       <div className="with-tabs">
         <div style={{ display: tab === 'units' ? 'block' : 'none' }}>
-          <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} />
+          <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} onOpenLink={openLink} />
         </div>
 
         {tab === 'docs' && (
