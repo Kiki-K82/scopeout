@@ -335,6 +335,81 @@ function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBac
   )
 }
 
+const docGroups = ['Drawings', 'Specs', 'Scope', 'Install guides', 'Other']
+
+function DocsPage({ property, documents, onUpload, onBack }) {
+  const [group, setGroup] = useState('Drawings')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const propertyDocs = documents.filter((d) => d.propertyId === property.id)
+
+  async function pickFiles(e) {
+    const files = Array.from(e.target.files)
+    e.target.value = ''
+    if (files.length === 0) return
+    setBusy(true)
+    setError('')
+    for (const file of files) {
+      const problem = await onUpload(property.id, group, file)
+      if (problem) {
+        setError(file.name + ': ' + problem)
+        break
+      }
+    }
+    setBusy(false)
+  }
+
+  return (
+    <div className="app">
+      <header className="header">
+        <button className="back-btn" onClick={onBack} aria-label="Back">‹</button>
+        <div>
+          <div className="header-sub">{property.name}</div>
+          <div className="header-title">Documents</div>
+        </div>
+      </header>
+
+      <main className="screen">
+        <div className="field">
+          <div className="field-label">Upload into</div>
+          <div className="chips">
+            {docGroups.map((g) => (
+              <button key={g} className={g === group ? 'chip chip-on' : 'chip'} onClick={() => setGroup(g)}>{g}</button>
+            ))}
+          </div>
+        </div>
+
+        <label className="import-btn">
+          {busy ? 'Uploading…' : '+ Upload PDF files'}
+          <input type="file" accept="application/pdf" multiple onChange={pickFiles} hidden disabled={busy} />
+        </label>
+        {error && <p className="error">{error}</p>}
+
+        {propertyDocs.length === 0 && <p className="muted">No documents yet.</p>}
+
+        {docGroups.map((g) => {
+          const groupDocs = propertyDocs.filter((d) => d.group === g)
+          if (groupDocs.length === 0) return null
+          return (
+            <div key={g} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div className="area-label">{g}</div>
+              {groupDocs.map((d) => (
+                <div key={d.id} className="doc-row">
+                  <span className="doc-icon">PDF</span>
+                  <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <span className="doc-name">{d.name}</span>
+                    <span className="doc-meta">{(d.size / 1024 / 1024).toFixed(1)} MB</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )
+        })}
+      </main>
+    </div>
+  )
+}
+
 function PropertyPage({ onAddItems, property, data, onSetStatus, onBack }) {
   const [selectedSeqId, setSelectedSeqId] = useState(null)
   const propertySequences = data.sequences.filter((s) => s.propertyId === property.id)
@@ -421,6 +496,7 @@ export default function App() {
     return () => data.subscription.unsubscribe()
   }, [])
   const [selectedId, setSelectedId] = useState(null)
+  const [tab, setTab] = useState('units')
   const [data, setData] = useState(null)
   const [syncStatus, setSyncStatus] = useState('synced')
   const [dirty, setDirty] = useState(false)
@@ -542,6 +618,21 @@ export default function App() {
     e.target.value = ''
   }
 
+  async function uploadDocument(propertyId, group, file) {
+    if (!navigator.onLine) return 'You are offline. Upload when you have signal.'
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+    const path = session.user.id + '/' + propertyId + '/' + Date.now() + '-' + safeName
+    const { error } = await supabase.storage
+      .from('documents')
+      .upload(path, file, { contentType: file.type || 'application/pdf' })
+    if (error) return error.message
+
+    const doc = { id: 'doc-' + Date.now(), propertyId, group, name: file.name, path, size: file.size }
+    setData((prev) => ({ ...prev, documents: [...(prev.documents || []), doc] }))
+    setDirty(true)
+    return null
+  }
+
   function syncNow() {
     if (dirty) uploadData(data)
     else loadFromCloud(session.user.id, false, true)
@@ -569,10 +660,23 @@ export default function App() {
   const selected = data.properties.find((p) => p.id === selectedId)
   if (selected) {
     return (
-      <>
-        <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} />
+      <div className="with-tabs">
+        <div style={{ display: tab === 'units' ? 'block' : 'none' }}>
+          <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} />
+        </div>
+
+        {tab === 'docs' && (
+          <DocsPage property={selected} documents={data.documents || []} onUpload={uploadDocument} onBack={() => setTab('units')} />
+        )}
+
         <button className={'sync-btn sync-float sync-' + syncStatus} onClick={syncNow}>{syncLabels[syncStatus]}</button>
-      </>
+
+        <nav className="tab-bar" aria-label="Sections">
+          <button className="tab-btn" onClick={() => setSelectedId(null)}>Properties</button>
+          <button className={tab === 'units' ? 'tab-btn tab-on' : 'tab-btn'} onClick={() => setTab('units')}>Units</button>
+          <button className={tab === 'docs' ? 'tab-btn tab-on' : 'tab-btn'} onClick={() => setTab('docs')}>Docs</button>
+        </nav>
+      </div>
     )
   }
   return (
@@ -588,7 +692,7 @@ export default function App() {
       <main className="screen">
         <p className="muted">{data.properties.length} properties · same GC</p>
         {data.properties.map((property) => (
-          <PropertyCard key={property.id} property={property} stats={propertyStats(property.id, data)} onOpen={() => setSelectedId(property.id)} />
+          <PropertyCard key={property.id} property={property} stats={propertyStats(property.id, data)} onOpen={() => { setSelectedId(property.id); setTab('units') }} />
         ))}
         <label className="import-btn">
           Import data file
