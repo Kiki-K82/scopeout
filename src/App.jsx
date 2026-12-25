@@ -118,7 +118,7 @@ const statusClasses = {
 
 const statusOrder = ['Open', 'In progress', 'Waiting', 'Deferred']
 
-function ItemRow({ item, onSetStatus, onOpenLink }) {
+function ItemRow({ item, onSetStatus, onOpenLink, onDeleteItem }) {
   const done = item.status === 'Done'
 
   function toggleDone() {
@@ -150,6 +150,14 @@ function ItemRow({ item, onSetStatus, onOpenLink }) {
             ))}
           </div>
         )}
+        <button
+          className="item-delete"
+          onClick={() => {
+            if (window.confirm('Delete "' + item.text + '"?')) onDeleteItem(item.id)
+          }}
+        >
+          Delete
+        </button>
       </div>
       <button className={'pill ' + statusClasses[item.status]} onClick={nextStatus}>
         {item.status}
@@ -165,7 +173,11 @@ const itemTypes = ['Punch', 'Scope']
 function AddItemPage({ unit, sequenceUnits, onSave, onCancel }) {
   const [text, setText] = useState('')
   const [type, setType] = useState('Punch')
-  const [area, setArea] = useState(areaOrder[0])
+  const [areas, setAreas] = useState([areaOrder[0]])
+  function toggleArea(a) {
+    if (areas.includes(a)) setAreas(areas.filter((x) => x !== a))
+    else setAreas([...areas, a])
+  }
   const [appliesTo, setAppliesTo] = useState('unit')
   const [picked, setPicked] = useState([])
 
@@ -180,18 +192,21 @@ function AddItemPage({ unit, sequenceUnits, onSave, onCancel }) {
 
   function save() {
     const stamp = Date.now()
-    const newItems = targetUnits.map((u) => ({
-      id: 'new-' + stamp + '-' + u.id,
-      unitId: u.id,
-      area: area,
-      text: text.trim(),
-      meta: type + ' · added',
-      status: 'Open',
-    }))
+    const newItems = targetUnits.flatMap((u) =>
+      areas.map((a, i) => ({
+        id: 'new-' + stamp + '-' + u.id + '-' + i,
+        unitId: u.id,
+        area: a,
+        text: text.trim(),
+        meta: type + ' · added',
+        status: 'Open',
+      }))
+    )
     onSave(newItems)
   }
 
-  const canSave = text.trim() !== '' && targetUnits.length > 0
+  const count = targetUnits.length * areas.length
+  const canSave = text.trim() !== '' && count > 0
 
   return (
     <div className="app">
@@ -228,7 +243,7 @@ function AddItemPage({ unit, sequenceUnits, onSave, onCancel }) {
           <div className="field-label">Room</div>
           <div className="chips">
             {areaOrder.map((a) => (
-              <button key={a} className={a === area ? 'chip chip-on' : 'chip'} onClick={() => setArea(a)}>{a}</button>
+              <button key={a} className={areas.includes(a) ? 'chip chip-on' : 'chip'} onClick={() => toggleArea(a)}>{a}</button>
             ))}
           </div>
         </div>
@@ -255,14 +270,14 @@ function AddItemPage({ unit, sequenceUnits, onSave, onCancel }) {
         </div>
 
         <button className="save-btn" onClick={save} disabled={!canSave}>
-          {targetUnits.length === 1 ? 'Add to 1 unit' : 'Add to ' + targetUnits.length + ' units'}
+          {count === 1 ? 'Add 1 item' : 'Add ' + count + ' items'}
         </button>
       </main>
     </div>
   )
 }
 
-function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onBack, onOpenLink }) {
+function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onBack, onOpenLink, onDeleteItem }) {
   const [showAdd, setShowAdd] = useState(false)
   const unitItems = data.items.filter((it) => it.unitId === unit.id)
   const extraAreas = [...new Set(unitItems.map((it) => it.area))].filter((a) => !areaOrder.includes(a))
@@ -304,7 +319,7 @@ function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onB
             <div key={area} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div className="area-label">{area}</div>
               {areaItems.map((item) => (
-                <ItemRow key={item.id} item={item} onSetStatus={onSetStatus} onOpenLink={onOpenLink} />
+                <ItemRow key={item.id} item={item} onSetStatus={onSetStatus} onOpenLink={onOpenLink} onDeleteItem={onDeleteItem} />
               ))}
             </div>
           )
@@ -314,12 +329,12 @@ function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onB
   )
 }
 
-function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBack, onOpenLink }) {
+function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBack, onOpenLink, onDeleteItem }) {
   const [selectedUnitId, setSelectedUnitId] = useState(null)
   const sequenceUnits = data.units.filter((u) => u.sequenceId === sequence.id)
   const selectedUnit = sequenceUnits.find((u) => u.id === selectedUnitId)
   if (selectedUnit) {
-    return <UnitPage property={property} sequence={sequence} unit={selectedUnit} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedUnitId(null)} onOpenLink={onOpenLink} />
+    return <UnitPage property={property} sequence={sequence} unit={selectedUnit} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedUnitId(null)} onOpenLink={onOpenLink} onDeleteItem={onDeleteItem} />
   }
   return (
     <div className="app">
@@ -419,12 +434,12 @@ function DocsPage({ property, documents, onUpload, onBack, onOpenDoc }) {
   )
 }
 
-function PropertyPage({ onAddItems, property, data, onSetStatus, onBack, onOpenLink }) {
+function PropertyPage({ onAddItems, property, data, onSetStatus, onBack, onOpenLink, onDeleteItem }) {
   const [selectedSeqId, setSelectedSeqId] = useState(null)
   const propertySequences = data.sequences.filter((s) => s.propertyId === property.id)
   const selectedSeq = propertySequences.find((s) => s.id === selectedSeqId)
   if (selectedSeq) {
-    return <SequencePage property={property} sequence={selectedSeq} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedSeqId(null)} onOpenLink={onOpenLink} />
+    return <SequencePage property={property} sequence={selectedSeq} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedSeqId(null)} onOpenLink={onOpenLink} onDeleteItem={onDeleteItem} />
   }
   return (
     <div className="app">
@@ -603,6 +618,14 @@ export default function App() {
     setDirty(true)
   }
 
+  function deleteItem(itemId) {
+    setData((prev) => ({
+      ...prev,
+      items: prev.items.filter((it) => it.id !== itemId),
+    }))
+    setDirty(true)
+  }
+
   function addItems(newItems) {
     setData({ ...data, items: [...data.items, ...newItems] })
     setDirty(true)
@@ -695,7 +718,7 @@ export default function App() {
     return (
       <div className="with-tabs">
         <div style={{ display: tab === 'units' ? 'block' : 'none' }}>
-          <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} onOpenLink={openLink} />
+          <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} onOpenLink={openLink} onDeleteItem={deleteItem} />
         </div>
 
         {tab === 'docs' && (
