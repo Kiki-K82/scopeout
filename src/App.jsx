@@ -94,6 +94,40 @@ function unitStats(unitId, items) {
   return { open, done, pct }
 }
 
+function buildSendText(property, sequences, data) {
+  const rank = (area) => (areaOrder.indexOf(area) < 0 ? 99 : areaOrder.indexOf(area))
+  const byArea = (a, b) => rank(a.area) - rank(b.area)
+  const line = (it) => '• ' + it.area + ' – ' + it.text + (it.status !== 'Open' ? ' (' + it.status + ')' : '')
+  const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const lines = []
+
+  sequences.forEach((seq) => {
+    const dates = sequenceStats(seq, data).dates
+    lines.push(property.name + ' – ' + seq.name + ' open items' + (dates ? ' (' + dates + ')' : ''))
+    lines.push('As of ' + today, '')
+
+    let any = false
+    data.units.filter((u) => u.sequenceId === seq.id).forEach((u) => {
+      const open = data.items.filter((it) => it.unitId === u.id && it.status !== 'Done' && itemType(it) !== 'Existing')
+      if (open.length === 0) return
+      any = true
+      const punch = open.filter((it) => itemType(it) === 'Punch').sort(byArea)
+      const scope = open.filter((it) => itemType(it) === 'Scope').sort(byArea)
+      lines.push(u.number)
+      if (punch.length) {
+        lines.push('Punch:')
+        punch.forEach((it) => lines.push(line(it)))
+        if (scope.length) lines.push('Scope:')
+      }
+      scope.forEach((it) => lines.push(line(it)))
+      lines.push('')
+    })
+    if (!any) lines.push('No open items.', '')
+  })
+
+  return lines.join('\n').trim()
+}
+
 function UnitTile({ unit, stats, onOpen }) {
   let tileClass = 'tile'
   if (stats.pct === 100) tileClass = 'tile tile-done'
@@ -400,7 +434,7 @@ function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onB
   )
 }
 
-function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBack, onOpenLink, onDeleteItem, onMoveToScope }) {
+function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBack, onOpenLink, onDeleteItem, onMoveToScope, onSendSequence }) {
   const [selectedUnitId, setSelectedUnitId] = useState(null)
   const sequenceUnits = data.units.filter((u) => u.sequenceId === sequence.id)
   const selectedUnit = sequenceUnits.find((u) => u.id === selectedUnitId)
@@ -419,6 +453,7 @@ function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBac
 
       <main className="screen">
         <p className="muted">{sequenceStats(sequence, data).dates}</p>
+        <button className="add-btn" onClick={() => onSendSequence(sequence.id)}>Send list</button>
         {sequenceUnits.length === 0 && <p className="muted">No units added yet.</p>}
         <div className="tile-grid">
           {sequenceUnits.map((unit) => (
@@ -505,12 +540,69 @@ function DocsPage({ property, documents, onUpload, onBack, onOpenDoc }) {
   )
 }
 
-function PropertyPage({ onAddItems, property, data, onSetStatus, onBack, onOpenLink, onDeleteItem, onMoveToScope }) {
+function SendPage({ property, data, startSeqId }) {
+  const propertySequences = data.sequences.filter((s) => s.propertyId === property.id)
+  const [picked, setPicked] = useState(startSeqId ? [startSeqId] : [])
+  const [copied, setCopied] = useState(false)
+
+  function togglePick(seqId) {
+    if (picked.includes(seqId)) setPicked(picked.filter((id) => id !== seqId))
+    else setPicked([...picked, seqId])
+  }
+
+  const chosen = propertySequences.filter((s) => picked.includes(s.id))
+  const text = chosen.length ? buildSendText(property, chosen, data) : ''
+  const subject = property.name + ' – open items'
+
+  async function share() {
+    try { await navigator.share({ title: subject, text }) } catch { /* closed the share sheet */ }
+  }
+  function email() {
+    window.location.href = 'mailto:?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(text)
+  }
+  async function copy() {
+    await navigator.clipboard.writeText(text)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+
+  return (
+    <div className="app">
+      <header className="header">
+        <div>
+          <div className="header-sub">{property.name}</div>
+          <div className="header-title">Send list</div>
+        </div>
+      </header>
+
+      <main className="screen">
+        <div className="field">
+          <div className="field-label">Sequences</div>
+          <div className="pick-grid">
+            {propertySequences.map((s) => (
+              <button key={s.id} className={picked.includes(s.id) ? 'chip chip-on' : 'chip'} onClick={() => togglePick(s.id)}>{s.name}</button>
+            ))}
+          </div>
+        </div>
+
+        {text ? <pre className="send-preview">{text}</pre> : <p className="muted">Pick one or more sequences.</p>}
+
+        <div className="send-actions">
+          {navigator.share && <button className="save-btn" onClick={share} disabled={!text}>Share</button>}
+          <button className="send-btn" onClick={email} disabled={!text}>Email</button>
+          <button className="send-btn" onClick={copy} disabled={!text}>{copied ? 'Copied ✓' : 'Copy'}</button>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function PropertyPage({ onAddItems, property, data, onSetStatus, onBack, onOpenLink, onDeleteItem, onMoveToScope, onSendSequence }) {
   const [selectedSeqId, setSelectedSeqId] = useState(null)
   const propertySequences = data.sequences.filter((s) => s.propertyId === property.id)
   const selectedSeq = propertySequences.find((s) => s.id === selectedSeqId)
   if (selectedSeq) {
-    return <SequencePage property={property} sequence={selectedSeq} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedSeqId(null)} onOpenLink={onOpenLink} onDeleteItem={onDeleteItem} onMoveToScope={onMoveToScope} />
+    return <SequencePage property={property} sequence={selectedSeq} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedSeqId(null)} onOpenLink={onOpenLink} onDeleteItem={onDeleteItem} onMoveToScope={onMoveToScope} onSendSequence={onSendSequence} />
   }
   return (
     <div className="app">
@@ -593,6 +685,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState(null)
   const [tab, setTab] = useState('units')
   const [viewer, setViewer] = useState(null)
+  const [sendSeqId, setSendSeqId] = useState(null)
   const [data, setData] = useState(null)
   const [syncStatus, setSyncStatus] = useState('synced')
   const [dirty, setDirty] = useState(false)
@@ -709,6 +802,11 @@ export default function App() {
     setDirty(true)
   }
 
+  function sendSequence(seqId) {
+    setSendSeqId(seqId)
+    setTab('send')
+  }
+
   function addItems(newItems) {
     setData({ ...data, items: [...data.items, ...newItems] })
     setDirty(true)
@@ -801,18 +899,19 @@ export default function App() {
     return (
       <div className="with-tabs">
         <div style={{ display: tab === 'units' ? 'block' : 'none' }}>
-          <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} onOpenLink={openLink} onDeleteItem={deleteItem} onMoveToScope={moveToScope} />
+          <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} onOpenLink={openLink} onDeleteItem={deleteItem} onMoveToScope={moveToScope} onSendSequence={sendSequence} />
         </div>
-
         {tab === 'docs' && (
           <DocsPage property={selected} documents={data.documents || []} onUpload={uploadDocument} onBack={() => setTab('units')} onOpenDoc={(doc, page) => setViewer({ doc, page })} />
         )}
+        {tab === 'send' && <SendPage key={sendSeqId || 'all'} property={selected} data={data} startSeqId={sendSeqId} />}
 
         <button className={'sync-btn sync-float sync-' + syncStatus} onClick={syncNow}>{syncLabels[syncStatus]}</button>
 
         <nav className="tab-bar" aria-label="Sections">
           <button className="tab-btn" onClick={() => setSelectedId(null)}>Properties</button>
           <button className={tab === 'units' ? 'tab-btn tab-on' : 'tab-btn'} onClick={() => setTab('units')}>Units</button>
+          <button className={tab === 'send' ? 'tab-btn tab-on' : 'tab-btn'} onClick={() => { setSendSeqId(null); setTab('send') }}>Send</button>
           <button className={tab === 'docs' ? 'tab-btn tab-on' : 'tab-btn'} onClick={() => setTab('docs')}>Docs</button>
         </nav>
         {viewer && (

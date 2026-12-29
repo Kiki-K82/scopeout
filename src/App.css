@@ -546,7 +546,7 @@ button.pill {
   max-width: 480px;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
   padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
   background: #FFFFFF;
@@ -768,3 +768,35 @@ button.pill {
 .existing-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .existing-actions { display: flex; gap: 16px; }
 .existing-actions .item-delete { margin-top: 0; }
+
+.send-preview {
+  background: #fff;
+  border-radius: 10px;
+  padding: 14px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  margin: 0;
+}
+
+.send-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.send-btn {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #C9CED6;
+  background: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.send-btn:disabled {
+  opacity: .5;
+  cursor: default;
+}
