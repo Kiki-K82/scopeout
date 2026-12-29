@@ -87,7 +87,7 @@ function SequenceCard({ sequence, stats, onOpen }) {
 }
 
 function unitStats(unitId, items) {
-  const counted = items.filter((it) => it.unitId === unitId && it.status !== 'Deferred')
+  const counted = items.filter((it) => it.unitId === unitId && it.status !== 'Deferred' && itemType(it) !== 'Existing')
   const done = counted.filter((it) => it.status === 'Done').length
   const open = counted.length - done
   const pct = counted.length ? Math.round((done / counted.length) * 100) : 100
@@ -120,6 +120,7 @@ const statusOrder = ['Open', 'In progress', 'Waiting', 'Deferred']
 
 function ItemRow({ item, onSetStatus, onOpenLink, onDeleteItem }) {
   const done = item.status === 'Done'
+  const metaText = (item.meta || '').replace(/^(Scope|Punch|Existing)\s*·?\s*/, '').replace(/^added$/, '')
 
   function toggleDone() {
     onSetStatus(item.id, done ? 'Open' : 'Done')
@@ -141,7 +142,7 @@ function ItemRow({ item, onSetStatus, onOpenLink, onDeleteItem }) {
       </button>
       <div className="item-body">
         <span className="item-text">{item.text}</span>
-        <span className="item-meta">{item.meta}</span>
+        {metaText && <span className="item-meta">{metaText}</span>}
         {item.note && <div className="item-note">{item.note}</div>}
         {item.links && (
           <div className={'item-links' + (item.status === 'Done' ? ' links-done' : '')}>
@@ -168,7 +169,19 @@ function ItemRow({ item, onSetStatus, onOpenLink, onDeleteItem }) {
 
 const areaOrder = ['Entry', 'Laundry', 'Kitchen', 'Dining', 'Living Room', 'Primary Bedroom', 'Primary Bath', 'Guest Bedroom', 'Guest Bath']
 
-const itemTypes = ['Punch', 'Scope']
+const itemTypes = ['Scope', 'Punch', 'Existing']
+
+const roomCodes = {
+  'Entry': 'ENT', 'Laundry': 'LAU', 'Kitchen': 'KIT', 'Dining': 'DIN',
+  'Living Room': 'LIV', 'Primary Bedroom': 'MBD', 'Primary Bath': 'MBA',
+  'Guest Bedroom': 'GBD', 'Guest Bath': 'GBA',
+}
+
+function itemType(item) {
+  if (item.type) return item.type
+  if (item.meta === 'Punch · added') return 'Punch'
+  return 'Scope'
+}
 
 function AddItemPage({ unit, sequenceUnits, onSave, onCancel }) {
   const [text, setText] = useState('')
@@ -197,6 +210,7 @@ function AddItemPage({ unit, sequenceUnits, onSave, onCancel }) {
         id: 'new-' + stamp + '-' + u.id + '-' + i,
         unitId: u.id,
         area: a,
+        type: type,
         text: text.trim(),
         meta: type + ' · added',
         status: 'Open',
@@ -277,11 +291,52 @@ function AddItemPage({ unit, sequenceUnits, onSave, onCancel }) {
   )
 }
 
-function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onBack, onOpenLink, onDeleteItem }) {
+function PunchRow({ item, onSetStatus, onDeleteItem }) {
+  const done = item.status === 'Done'
+
+  function nextStatus() {
+    if (done) return onSetStatus(item.id, 'Open')
+    const i = statusOrder.indexOf(item.status)
+    onSetStatus(item.id, statusOrder[(i + 1) % statusOrder.length])
+  }
+
+  return (
+    <div className={done ? 'punch-row row-done' : 'punch-row'}>
+      <button className="check check-sm" onClick={() => onSetStatus(item.id, done ? 'Open' : 'Done')} aria-label={done ? 'Mark not done' : 'Mark done'}>
+        {done ? '✓' : ''}
+      </button>
+      <span className="punch-code">{roomCodes[item.area] || item.area}</span>
+      <span className="punch-text">{item.text}</span>
+      <button className={'pill pill-sm ' + statusClasses[item.status]} onClick={nextStatus}>{item.status}</button>
+      <button className="punch-x" onClick={() => { if (window.confirm('Delete "' + item.text + '"?')) onDeleteItem(item.id) }} aria-label="Delete">✕</button>
+    </div>
+  )
+}
+
+function ExistingRow({ item, onMoveToScope, onDeleteItem }) {
+  return (
+    <div className="existing-row">
+      <span className="punch-code">{roomCodes[item.area] || item.area}</span>
+      <div className="existing-body">
+        <span className="item-text">{item.text}</span>
+        <div className="existing-actions">
+          <button className="item-delete" onClick={() => { if (window.confirm('Move "' + item.text + '" to scope?')) onMoveToScope(item.id) }}>Move to scope</button>
+          <button className="item-delete" onClick={() => { if (window.confirm('Delete "' + item.text + '"?')) onDeleteItem(item.id) }}>Delete</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onBack, onOpenLink, onDeleteItem, onMoveToScope }) {
   const [showAdd, setShowAdd] = useState(false)
   const unitItems = data.items.filter((it) => it.unitId === unit.id)
   const extraAreas = [...new Set(unitItems.map((it) => it.area))].filter((a) => !areaOrder.includes(a))
   const areas = [...areaOrder, ...extraAreas]
+  const byRoom = (a, b) => areas.indexOf(a.area) - areas.indexOf(b.area)
+  const punchItems = unitItems.filter((it) => itemType(it) === 'Punch').sort(byRoom)
+  const scopeItems = unitItems.filter((it) => itemType(it) === 'Scope')
+  const existingItems = unitItems.filter((it) => itemType(it) === 'Existing').sort(byRoom)
   const sequenceUnits = data.units.filter((u) => u.sequenceId === sequence.id)
 
   if (showAdd) {
@@ -312,8 +367,16 @@ function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onB
       <main className="screen">
         {unit.note && <p className="unit-note">{unit.note}</p>}
         <button className="add-btn" onClick={() => setShowAdd(true)}>+ Add item</button>
+        {punchItems.length > 0 && (
+          <div className="section">
+            <div className="section-label section-punch">Punch · {punchItems.filter((it) => it.status !== 'Done').length} open</div>
+            {punchItems.map((item) => (
+              <PunchRow key={item.id} item={item} onSetStatus={onSetStatus} onDeleteItem={onDeleteItem} />
+            ))}
+          </div>
+        )}
         {areas.map((area) => {
-          const areaItems = unitItems.filter((it) => it.area === area)
+          const areaItems = scopeItems.filter((it) => it.area === area)
           if (areaItems.length === 0) return null
           return (
             <div key={area} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -324,17 +387,25 @@ function UnitPage({ property, sequence, unit, data, onSetStatus, onAddItems, onB
             </div>
           )
         })}
+        {existingItems.length > 0 && (
+          <div className="section">
+            <div className="section-label section-existing">Existing conditions</div>
+            {existingItems.map((item) => (
+              <ExistingRow key={item.id} item={item} onMoveToScope={onMoveToScope} onDeleteItem={onDeleteItem} />
+            ))}
+          </div>
+        )}
       </main>
     </div>
   )
 }
 
-function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBack, onOpenLink, onDeleteItem }) {
+function SequencePage({ onAddItems, property, sequence, data, onSetStatus, onBack, onOpenLink, onDeleteItem, onMoveToScope }) {
   const [selectedUnitId, setSelectedUnitId] = useState(null)
   const sequenceUnits = data.units.filter((u) => u.sequenceId === sequence.id)
   const selectedUnit = sequenceUnits.find((u) => u.id === selectedUnitId)
   if (selectedUnit) {
-    return <UnitPage property={property} sequence={sequence} unit={selectedUnit} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedUnitId(null)} onOpenLink={onOpenLink} onDeleteItem={onDeleteItem} />
+    return <UnitPage property={property} sequence={sequence} unit={selectedUnit} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedUnitId(null)} onOpenLink={onOpenLink} onDeleteItem={onDeleteItem} onMoveToScope={onMoveToScope} />
   }
   return (
     <div className="app">
@@ -434,12 +505,12 @@ function DocsPage({ property, documents, onUpload, onBack, onOpenDoc }) {
   )
 }
 
-function PropertyPage({ onAddItems, property, data, onSetStatus, onBack, onOpenLink, onDeleteItem }) {
+function PropertyPage({ onAddItems, property, data, onSetStatus, onBack, onOpenLink, onDeleteItem, onMoveToScope }) {
   const [selectedSeqId, setSelectedSeqId] = useState(null)
   const propertySequences = data.sequences.filter((s) => s.propertyId === property.id)
   const selectedSeq = propertySequences.find((s) => s.id === selectedSeqId)
   if (selectedSeq) {
-    return <SequencePage property={property} sequence={selectedSeq} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedSeqId(null)} onOpenLink={onOpenLink} onDeleteItem={onDeleteItem} />
+    return <SequencePage property={property} sequence={selectedSeq} data={data} onSetStatus={onSetStatus} onAddItems={onAddItems} onBack={() => setSelectedSeqId(null)} onOpenLink={onOpenLink} onDeleteItem={onDeleteItem} onMoveToScope={onMoveToScope} />
   }
   return (
     <div className="app">
@@ -626,6 +697,18 @@ export default function App() {
     setDirty(true)
   }
 
+  function moveToScope(itemId) {
+    setData((prev) => ({
+      ...prev,
+      items: prev.items.map((it) =>
+        it.id === itemId
+          ? { ...it, type: 'Scope', status: 'Open', meta: 'Scope · from existing conditions' }
+          : it
+      ),
+    }))
+    setDirty(true)
+  }
+
   function addItems(newItems) {
     setData({ ...data, items: [...data.items, ...newItems] })
     setDirty(true)
@@ -718,7 +801,7 @@ export default function App() {
     return (
       <div className="with-tabs">
         <div style={{ display: tab === 'units' ? 'block' : 'none' }}>
-          <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} onOpenLink={openLink} onDeleteItem={deleteItem} />
+          <PropertyPage property={selected} data={data} onSetStatus={setItemStatus} onAddItems={addItems} onBack={() => setSelectedId(null)} onOpenLink={openLink} onDeleteItem={deleteItem} onMoveToScope={moveToScope} />
         </div>
 
         {tab === 'docs' && (

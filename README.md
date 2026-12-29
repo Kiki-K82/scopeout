@@ -1,16 +1,78 @@
-# React + Vite
+# ScopeOut
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+ScopeOut is a phone and laptop web app (PWA) for tracking open items on hotel renovation go-back work. Items are organized by property → sequence → unit → room. It works offline on site and syncs across devices.
 
-Currently, two official plugins are available:
+Built with React + Vite. Supabase handles sign-in, cloud sync and document storage, and the app is hosted on Netlify.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+**Properties, sequences and units**
+- Property cards show unit count, open items and sequence count.
+- Sequence cards show status (complete, in progress, upcoming, coordinate) and dates.
+- The unit grid shows progress per unit, with a flag on units that have notes.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+**Unit checklist**
+- **Punch** at the top: a compact one-line list with room codes (KIT, LIV, MBD…), a check, a status pill and delete.
+- **Scope** grouped by room, in walk-through order (Entry, Laundry, Kitchen, Dining, Living Room, Primary Bedroom, Primary Bath, Guest Bedroom, Guest Bath).
+- **Existing conditions** at the bottom: a text record of existing damage. It isn't counted in open items or progress. Each item has **Move to scope** (for change orders) and **Delete**.
+- Statuses cycle Open → In progress → Waiting → Deferred, plus a check for Done. Deferred items aren't counted.
+- Each item can have underlined links that open a drawing or spec at the exact page.
 
-## Expanding the ESLint configuration
+**Add item**
+- Types: Scope, Punch, Existing.
+- Pick one or more rooms.
+- Applies to this unit, selected units, or the whole sequence (one item per unit per room).
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+**Docs**
+- Upload PDFs per property, grouped as Drawings, Specs, Scope, Install guides and Other.
+- Built-in PDF viewer with zoom, drag, page thumbnails and a page counter.
+- Opened documents are cached for offline use.
+
+**Sync and offline**
+- Data is saved on the device per account, and uploaded to Supabase when online.
+- A sync button shows status (synced, saving, offline, not saved).
+- Sign-in uses email and password. Accounts are created by the admin; sign-ups are off.
+
+**Import**
+- **Import data** loads a full ScopeOut data file, which replaces all data after confirming.
+- It also accepts a links file, which adds doc links and notes to matching items without touching statuses.
+
+## Project setup
+
+```bash
+npm install
+npm run dev
+```
+
+Create a `.env.local` file in the project folder (it's git-ignored, so never commit it):
+
+```
+VITE_SUPABASE_URL=your-project-url
+VITE_SUPABASE_ANON_KEY=your-publishable-key
+```
+
+## Build and publish
+
+Netlify builds are stopped to save credits, so publishing is manual:
+
+```bash
+npm run build
+```
+
+Then drag the `dist` folder onto the Netlify deploys page.
+
+## Data privacy
+
+Project data files, drawings and specs are **not** stored in this repo. Data lives in each user's Supabase account, and documents live in a private storage bucket where each user can only reach their own folder.
+
+## To do
+
+- Send list: open items per sequence, shared by text, email or copy
+- Email documents
+- Delete documents
+- Add doc links from inside the app
+- Add rooms to a unit, selected units or a whole sequence
+- Photos for punch and existing-condition items
+- Deliveries tab: expected deliveries, with damage and shortage logs
+- AI import of scope sheets
+- Split `App.jsx` into component files
